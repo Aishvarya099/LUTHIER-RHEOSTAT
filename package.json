@@ -1,0 +1,21 @@
+{
+  "name": "g1605-luthier-rheostat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "G1605: LUTHIER RHEOSTAT - 2D anime-inspired engineering simulation game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "^3.88.2"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.0.0"
+  }
+}
