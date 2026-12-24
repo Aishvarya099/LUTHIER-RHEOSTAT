@@ -117,6 +117,7 @@ export class TitleScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-TWO', () => this.selectLevel(2));
     this.input.keyboard.on('keydown-ENTER', () => this.openWorkshop());
     this.input.keyboard.on('keydown-SPACE', () => this.openWorkshop());
+    this.input.keyboard.on('keydown-M', () => soundManager.toggleMute());
   }
 
   drawBlueprintBackdrop(width, height) {
@@ -153,7 +154,7 @@ export class TitleScene extends Phaser.Scene {
         ? completed
           ? `CLEARED • BEST ${bestScore}`
           : 'UNLOCKED'
-        : 'LOCKED (CLEAR LV-01)';
+        : `LOCKED (CLEAR LV-${String(level.id - 1).padStart(2, '0')})`;
 
       const title = this.add
         .text(cardX - 166, y - 32, `${level.code} // ${level.name}`, {
@@ -202,10 +203,18 @@ export class TitleScene extends Phaser.Scene {
   }
 
   selectLevel(levelId) {
+    const levelDef = LEVEL_DEFINITIONS.find((entry) => entry.id === levelId);
+    if (!levelDef) {
+      return;
+    }
     if (!progressionState.isLevelUnlocked(levelId)) {
       soundManager.playCollision();
+      const prevLevel = LEVEL_DEFINITIONS.find((entry) => entry.id === levelId - 1);
+      const prereqLabel = prevLevel
+        ? `${prevLevel.code} (${prevLevel.targetOhms} Ω)`
+        : 'the previous level';
       this.statusNotice.setText(
-        'LV-02 is locked! Complete LV-01 (48 Ω) first to unlock Overdrive Dampener Bay.'
+        `${levelDef.code} is locked! Complete ${prereqLabel} first to unlock ${levelDef.name}.`
       );
       const lockedCard = this.levelCards.get(levelId);
       if (lockedCard) {
@@ -222,7 +231,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.statusNotice.setText('');
     this.selectedLevelId = levelId;
-    soundManager.playRheostatAdjust(levelId === 1 ? 48 : 82, true);
+    soundManager.playRheostatAdjust(levelDef.targetOhms, true);
     this.refreshLevelCards();
   }
 
@@ -253,7 +262,7 @@ export class TitleScene extends Phaser.Scene {
       .setStrokeStyle(2.5, PALETTE_NUM.PURE_WHITE)
       .setInteractive({ useHandCursor: true });
 
-    this.add
+    const btnLabel = this.add
       .text(x, y, 'ENTER WORKSHOP', {
         fontFamily: 'Segoe UI, sans-serif',
         fontSize: '19px',
@@ -265,11 +274,13 @@ export class TitleScene extends Phaser.Scene {
     btnBg.on('pointerover', () => {
       btnBg.setFillStyle(PALETTE_NUM.WARM_GOLD, 1);
       btnBg.setScale(1.02);
+      btnLabel.setScale(1.02);
     });
 
     btnBg.on('pointerout', () => {
       btnBg.setFillStyle(PALETTE_NUM.ELECTRIC_CYAN, 1);
       btnBg.setScale(1);
+      btnLabel.setScale(1);
     });
 
     btnBg.on('pointerdown', () => {
