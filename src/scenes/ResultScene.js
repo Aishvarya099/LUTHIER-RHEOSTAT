@@ -3,9 +3,11 @@ import {
   GAME_DIMENSIONS,
   LEVEL_DEFINITIONS,
   MIRA_EXPRESSIONS,
-  SCENE_KEYS
+  SCENE_KEYS,
+  SIMULATION_RULES
 } from '../config/constants.js';
 import { PALETTE_HEX, PALETTE_NUM } from '../config/palette.js';
+import { progressionState } from '../game/state/ProgressionState.js';
 import { MiraAssistant } from '../ui/components/MiraAssistant.js';
 import { soundManager } from '../utils/SoundManager.js';
 
@@ -28,8 +30,12 @@ export class ResultScene extends Phaser.Scene {
 
     const { WIDTH, HEIGHT } = GAME_DIMENSIONS;
     const isComplete = snapshot.outcome === 'complete';
-    const hasNextLevel =
-      isComplete && LEVEL_DEFINITIONS.some((lvl) => lvl.id === snapshot.levelId + 1);
+    const currentLevel = LEVEL_DEFINITIONS.find((lvl) => lvl.id === snapshot.levelId);
+    const nextLevel = isComplete
+      ? LEVEL_DEFINITIONS.find((lvl) => lvl.id === snapshot.levelId + 1)
+      : null;
+    const hasNextLevel = Boolean(nextLevel);
+    const bestScore = progressionState.getBestScore(snapshot.levelId);
 
     this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, PALETTE_NUM.MIDNIGHT_NAVY);
 
@@ -72,9 +78,10 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     if (!isComplete) {
+      const timeLimit = currentLevel?.timeLimitSeconds ?? 120;
       const reasonText =
         snapshot.failureReason === 'TIME_EXPIRED'
-          ? '120-Second Countdown Expired Before Target Quota Was Reached'
+          ? `${timeLimit}-Second Countdown Expired Before Target Quota Was Reached`
           : 'Workshop Integrity Overloaded From Repeated String-Tension Collisions';
       this.add
         .text(WIDTH / 2, 180, reasonText, {
@@ -86,10 +93,12 @@ export class ResultScene extends Phaser.Scene {
     } else {
       const bannerParts = [];
       if (snapshot.collisions === 0) {
-        bannerParts.push('★ COLLISION-FREE MASTERWORK (+500 BONUS)');
+        bannerParts.push(
+          `★ COLLISION-FREE MASTERWORK (+${SIMULATION_RULES.COLLISION_FREE_BONUS} BONUS)`
+        );
       }
       if (hasNextLevel) {
-        bannerParts.push('LV-02 UNLOCKED!');
+        bannerParts.push(`${nextLevel.code} UNLOCKED!`);
       }
       if (bannerParts.length > 0) {
         this.add
@@ -129,32 +138,39 @@ export class ResultScene extends Phaser.Scene {
     const lines = [
       `Target Resistance       : ${snapshot.targetOhms} Ω (Final: ${snapshot.coilResistanceOhms} Ω)`,
       `Calibrated Soundboards  : ${snapshot.calibratedDeliveries} / ${snapshot.targetDeliveries}`,
+      `Safe Clearances         : ${snapshot.safeClearances ?? 0}`,
       `Collisions Recorded     : ${snapshot.collisions}`,
       `Remaining Time          : ${Math.ceil(snapshot.timeRemainingSeconds)} s`,
       `Time Bonus              : +${snapshot.timeBonus}`,
       `Collision-Free Bonus    : +${snapshot.collisionFreeBonus}`,
+      `BEST SCORE (${snapshot.levelCode})     : ${bestScore}`,
       `TOTAL SCORE             : ${snapshot.score}`
     ];
 
     lines.forEach((line, index) => {
       const isTotal = index === lines.length - 1;
-      this.add.text(648, 278 + index * 29, line, {
+      const isBest = index === lines.length - 2;
+      this.add.text(648, 266 + index * 24, line, {
         fontFamily: 'Consolas, monospace',
-        fontSize: isTotal ? '18px' : '15px',
-        fontStyle: isTotal ? 'bold' : 'normal',
-        color: isTotal ? PALETTE_HEX.ELECTRIC_CYAN : PALETTE_HEX.PURE_WHITE
+        fontSize: isTotal ? '17px' : '14px',
+        fontStyle: isTotal || isBest ? 'bold' : 'normal',
+        color: isTotal
+          ? PALETTE_HEX.ELECTRIC_CYAN
+          : isBest
+            ? PALETTE_HEX.WARM_GOLD
+            : PALETTE_HEX.PURE_WHITE
       });
     });
 
     const actions = [];
     if (hasNextLevel) {
       actions.push({
-        label: 'NEXT LEVEL (LV-02) [ENTER]',
+        label: `NEXT LEVEL (${nextLevel.code}) [ENTER]`,
         fill: PALETTE_NUM.ELECTRIC_CYAN,
         text: PALETTE_HEX.MIDNIGHT_NAVY,
         onClick: () => {
           soundManager.unlock();
-          this.scene.start(SCENE_KEYS.WORKSHOP, { levelId: snapshot.levelId + 1 });
+          this.scene.start(SCENE_KEYS.WORKSHOP, { levelId: nextLevel.id });
         }
       });
     }
@@ -191,15 +207,18 @@ export class ResultScene extends Phaser.Scene {
       );
     });
 
-    this.input.keyboard.addCapture(['ENTER', 'SPACE', 'R', 'ESC']);
-    this.input.keyboard.once('keydown-ENTER', () => {
+    const advanceOrRetry = () => {
       soundManager.unlock();
       if (hasNextLevel) {
-        this.scene.start(SCENE_KEYS.WORKSHOP, { levelId: snapshot.levelId + 1 });
+        this.scene.start(SCENE_KEYS.WORKSHOP, { levelId: nextLevel.id });
       } else {
         this.scene.start(SCENE_KEYS.WORKSHOP, { levelId: snapshot.levelId });
       }
-    });
+    };
+
+    this.input.keyboard.addCapture(['ENTER', 'SPACE', 'R', 'ESC']);
+    this.input.keyboard.once('keydown-ENTER', advanceOrRetry);
+    this.input.keyboard.once('keydown-SPACE', advanceOrRetry);
     this.input.keyboard.once('keydown-R', () => {
       soundManager.unlock();
       this.scene.start(SCENE_KEYS.WORKSHOP, { levelId: snapshot.levelId });
@@ -222,7 +241,7 @@ export class ResultScene extends Phaser.Scene {
       .setStrokeStyle(2, PALETTE_NUM.PURE_WHITE)
       .setInteractive({ useHandCursor: true });
 
-    this.add
+    const label = this.add
       .text(x, y, text, {
         fontFamily: 'Segoe UI, sans-serif',
         fontSize: '14px',
@@ -234,10 +253,12 @@ export class ResultScene extends Phaser.Scene {
     bg.on('pointerover', () => {
       bg.setStrokeStyle(2.5, PALETTE_NUM.ELECTRIC_CYAN);
       bg.setScale(1.02);
+      label.setScale(1.02);
     });
     bg.on('pointerout', () => {
       bg.setStrokeStyle(2, PALETTE_NUM.PURE_WHITE);
       bg.setScale(1);
+      label.setScale(1);
     });
     bg.on('pointerdown', onClick);
   }
