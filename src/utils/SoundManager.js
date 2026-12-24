@@ -1,3 +1,5 @@
+import { RHEOSTAT_LIMITS } from '../config/constants.js';
+
 /**
  * Procedural Web Audio synthesizer for G1605: LUTHIER RHEOSTAT.
  * Generates zero-latency sound effects for rheostat adjustments, calibration,
@@ -17,7 +19,11 @@ class SoundManager {
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
-        this.ctx = new AudioCtx();
+        try {
+          this.ctx = new AudioCtx();
+        } catch {
+          return null;
+        }
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -81,13 +87,16 @@ class SoundManager {
   }
 
   playRheostatAdjust(ohms, isOnTarget = false) {
-    const now = performance.now();
+    const now =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.lastTickAt < 38) {
       return;
     }
     this.lastTickAt = now;
 
-    const normalized = Math.max(0, Math.min(1, (ohms - 10) / 110));
+    const span = RHEOSTAT_LIMITS.MAX_OHMS - RHEOSTAT_LIMITS.MIN_OHMS;
+    const raw = span > 0 ? (ohms - RHEOSTAT_LIMITS.MIN_OHMS) / span : 0;
+    const normalized = Math.max(0, Math.min(1, raw));
     const freq = 260 + normalized * 420;
     this.playTone({
       freq,
