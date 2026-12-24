@@ -367,13 +367,18 @@ export class WorkshopHud {
     bg.on('pointerout', () => {
       bg.setStrokeStyle(1.5, PALETTE_NUM.STEEL_SLATE);
       bg.setScale(1);
+      label.setScale(1);
     });
     bg.on('pointerdown', () => {
       soundManager.unlock();
       bg.setScale(0.95);
+      label.setScale(0.95);
       this.scene.time.delayedCall(90, () => {
         if (bg && bg.scene) {
           bg.setScale(1);
+        }
+        if (label && label.scene) {
+          label.setScale(1);
         }
       });
       onClick();
@@ -392,13 +397,17 @@ export class WorkshopHud {
   }
 
   formatTime(seconds) {
-    const clamped = Math.max(0, Math.ceil(seconds));
+    const safeSeconds = Number.isFinite(seconds) ? seconds : 0;
+    const clamped = Math.max(0, Math.ceil(safeSeconds));
     const mins = Math.floor(clamped / 60);
     const secs = clamped % 60;
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
   update(snapshot) {
+    if (!snapshot) {
+      return;
+    }
     const isHighFriction =
       snapshot.roomFrictionState === ROOM_FRICTION_STATES.HIGH_FRICTION;
 
