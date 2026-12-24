@@ -9,6 +9,10 @@ const DEFAULT_CARRIAGE_HALF_H = 14;
 const OBSTACLE_HALF_W = 14;
 const OBSTACLE_HALF_H = 14;
 const OBSTACLE_ACTIVE_Y_THRESHOLD = 466;
+const OBSTACLE_WARNING_Y_MARGIN = 20;
+const OBSTACLE_WARNING_LOOKAHEAD = 135;
+const OBSTACLE_CLEARANCE_OFFSET = 18;
+const CARRIAGE_LIFT_CLEARANCE_OFFSET = 18;
 
 /**
  * Pure zero-allocation AABB overlap check using center coordinates and half-extents.
@@ -90,16 +94,17 @@ export class CollisionSystem {
     res.warningMessage = '';
 
     let triggeredCooldown = globalCollisionCooldownMs > 0;
-    const count = carriages.length;
+    const list = Array.isArray(carriages) ? carriages : [];
+    const count = list.length;
 
     // Reset per-frame warning flags on active carriages
     for (let i = 0; i < count; i += 1) {
-      carriages[i].spacingWarning = false;
+      list[i].spacingWarning = false;
     }
 
     // 1. Same-lane carriage-to-carriage spacing & AABB collision detection
     for (let i = 0; i < count; i += 1) {
-      const a = carriages[i];
+      const a = list[i];
       if (!a.active || a.delivered) {
         continue;
       }
@@ -108,7 +113,7 @@ export class CollisionSystem {
       const aLane = a.lane ?? 0;
 
       for (let j = i + 1; j < count; j += 1) {
-        const b = carriages[j];
+        const b = list[j];
         if (!b.active || b.delivered) {
           continue;
         }
@@ -191,7 +196,7 @@ export class CollisionSystem {
 
     // 2. Carriage-to-obstacle AABB collision & safe clearance detection
     for (let i = 0; i < count; i += 1) {
-      const carriage = carriages[i];
+      const carriage = list[i];
       if (!carriage.active) {
         continue;
       }
@@ -207,7 +212,7 @@ export class CollisionSystem {
         // Track safe passage once carriage trailing edge clears the obstacle column
         if (
           !carriage.clearedObstacleIds.has(obstacle.id) &&
-          carriage.x - halfW > obsX + 18
+          carriage.x - halfW > obsX + OBSTACLE_CLEARANCE_OFFSET
         ) {
           carriage.clearedObstacleIds.add(obstacle.id);
           if (!carriage.collidedObstacleIds.has(obstacle.id)) {
@@ -218,10 +223,10 @@ export class CollisionSystem {
         // Pre-collision spacing warning for approaching active tension obstacle
         if (
           !carriage.isLifted &&
-          carriage.y >= railY - 18 &&
-          obsY >= OBSTACLE_ACTIVE_Y_THRESHOLD - 20 &&
+          carriage.y >= railY - CARRIAGE_LIFT_CLEARANCE_OFFSET &&
+          obsY >= OBSTACLE_ACTIVE_Y_THRESHOLD - OBSTACLE_WARNING_Y_MARGIN &&
           obsX > carriage.x &&
-          obsX - carriage.x < 135
+          obsX - carriage.x < OBSTACLE_WARNING_LOOKAHEAD
         ) {
           carriage.spacingWarning = true;
           if (!res.hasWarning) {
@@ -240,7 +245,7 @@ export class CollisionSystem {
         }
 
         // Immediate Fret-Lift immunity while dampener is active or carriage is elevated
-        if (carriage.isLifted || carriage.y < railY - 18) {
+        if (carriage.isLifted || carriage.y < railY - CARRIAGE_LIFT_CLEARANCE_OFFSET) {
           continue;
         }
 
