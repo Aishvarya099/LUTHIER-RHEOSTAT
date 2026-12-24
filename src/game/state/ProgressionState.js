@@ -33,13 +33,25 @@ export class ProgressionState {
             Number(parsed.highestUnlockedLevel) || 1,
             maxCompleted + 1
           );
+          const bestScores = {};
+          if (parsed.bestScores && typeof parsed.bestScores === 'object') {
+            for (const [key, value] of Object.entries(parsed.bestScores)) {
+              const numericKey = Number(key);
+              const numericValue = Number(value);
+              if (
+                Number.isFinite(numericKey) &&
+                numericKey >= 1 &&
+                Number.isFinite(numericValue) &&
+                numericValue >= 0
+              ) {
+                bestScores[numericKey] = numericValue;
+              }
+            }
+          }
           return {
             highestUnlockedLevel,
             completedLevels,
-            bestScores:
-              parsed.bestScores && typeof parsed.bestScores === 'object'
-                ? parsed.bestScores
-                : {}
+            bestScores
           };
         }
       }
@@ -78,11 +90,18 @@ export class ProgressionState {
     return this.data.bestScores[Number(levelId)] ?? 0;
   }
 
+  getCompletedCount() {
+    return this.data.completedLevels.length;
+  }
+
   recordLevelCompletion(levelId, score) {
     const numericId = Number(levelId);
     if (!Number.isFinite(numericId) || numericId < 1) {
       return;
     }
+    const numericScore = Number(score);
+    const validScore =
+      Number.isFinite(numericScore) && numericScore >= 0 ? numericScore : 0;
     if (!this.data.completedLevels.includes(numericId)) {
       this.data.completedLevels.push(numericId);
     }
@@ -90,8 +109,8 @@ export class ProgressionState {
       this.data.highestUnlockedLevel = numericId + 1;
     }
     const previousBest = this.data.bestScores[numericId] ?? 0;
-    if (score > previousBest) {
-      this.data.bestScores[numericId] = score;
+    if (validScore > previousBest) {
+      this.data.bestScores[numericId] = validScore;
     }
     this.save();
   }
