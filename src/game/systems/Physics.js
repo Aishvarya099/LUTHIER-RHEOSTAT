@@ -59,8 +59,10 @@ export function computeMotorSpeed(resistance, roomFrictionState, speedScale = 1)
   const frictionMultiplier = isHighFriction
     ? CONVEYOR_PHYSICS.HIGH_FRICTION_SPEED_MULT
     : CONVEYOR_PHYSICS.ZERO_FRICTION_SPEED_MULT;
+  const validSpeedScale =
+    Number.isFinite(speedScale) && speedScale > 0 ? speedScale : 1;
 
-  return Number((baseMotorSpeed * frictionMultiplier * speedScale).toFixed(1));
+  return Number((baseMotorSpeed * frictionMultiplier * validSpeedScale).toFixed(1));
 }
 
 /**
@@ -130,9 +132,11 @@ export function computeWorkshopTelemetry({
  * ZERO_FRICTION preserves momentum/glide; HIGH_FRICTION damps quickly.
  */
 export function stepConveyorSpeed(currentSpeed, targetSpeed, roomFrictionState, deltaSeconds) {
+  const safeCurrent = Number.isFinite(currentSpeed) ? currentSpeed : 0;
+  const safeTarget = Number.isFinite(targetSpeed) ? targetSpeed : safeCurrent;
   const dt = clampDeltaSeconds(deltaSeconds);
   if (dt <= 0) {
-    return Number(currentSpeed.toFixed(1));
+    return Number(safeCurrent.toFixed(1));
   }
   const isHighFriction = roomFrictionState === ROOM_FRICTION_STATES.HIGH_FRICTION;
   const responseRate = isHighFriction
@@ -140,7 +144,7 @@ export function stepConveyorSpeed(currentSpeed, targetSpeed, roomFrictionState, 
     : CONVEYOR_PHYSICS.ZERO_FRICTION_BELT_RESPONSE;
 
   const blend = 1 - Math.exp(-responseRate * dt);
-  const nextSpeed = currentSpeed + (targetSpeed - currentSpeed) * blend;
+  const nextSpeed = safeCurrent + (safeTarget - safeCurrent) * blend;
   return Number(nextSpeed.toFixed(1));
 }
 
@@ -151,30 +155,31 @@ export function stepConveyorSpeed(currentSpeed, targetSpeed, roomFrictionState, 
  */
 export function stepConveyorObject(obj, beltSpeed, roomFrictionState, deltaSeconds) {
   const dt = clampDeltaSeconds(deltaSeconds);
-  if (dt <= 0) {
+  if (!obj || dt <= 0) {
     return;
   }
 
+  const safeBeltSpeed = Number.isFinite(beltSpeed) ? beltSpeed : 0;
   const mass = obj.mass > 0 ? obj.mass : 1.0;
   const dragFactor = obj.dragFactor > 0 ? obj.dragFactor : 1.0;
   const momentumFactor = obj.momentumFactor > 0 ? obj.momentumFactor : 1.0;
   const isHighFriction = roomFrictionState === ROOM_FRICTION_STATES.HIGH_FRICTION;
 
-  const currentVx = Number.isFinite(obj.vx) ? obj.vx : beltSpeed;
+  const currentVx = Number.isFinite(obj.vx) ? obj.vx : safeBeltSpeed;
 
   if (isHighFriction) {
     // High friction: strong belt grip & damping, low momentum coasting, controlled motion
     const gripRate = (CONVEYOR_PHYSICS.HIGH_FRICTION_OBJECT_GRIP * dragFactor) / Math.sqrt(mass);
     const blend = 1 - Math.exp(-gripRate * dt);
-    obj.vx = currentVx + (beltSpeed - currentVx) * blend;
+    obj.vx = currentVx + (safeBeltSpeed - currentVx) * blend;
   } else {
     // Zero friction: weak belt grip, heavier objects retain momentum longer
     const gripRate =
       (CONVEYOR_PHYSICS.ZERO_FRICTION_OBJECT_GRIP * dragFactor) / (mass * momentumFactor);
     const blend = 1 - Math.exp(-gripRate * dt);
     const momentumCarry = Math.exp(-CONVEYOR_PHYSICS.ZERO_FRICTION_DAMPING * dt);
-    const carriedVx = currentVx * momentumCarry + beltSpeed * (1 - momentumCarry);
-    obj.vx = carriedVx + (beltSpeed - carriedVx) * blend;
+    const carriedVx = currentVx * momentumCarry + safeBeltSpeed * (1 - momentumCarry);
+    obj.vx = carriedVx + (safeBeltSpeed - carriedVx) * blend;
   }
 
   // Clamp velocity to non-negative forward conveyor bounds to avoid backward glitches
@@ -196,7 +201,7 @@ export function getRoomPhysicsProfile(roomFrictionState) {
   if (roomFrictionState === ROOM_FRICTION_STATES.HIGH_FRICTION) {
     return {
       label: 'HIGH-FRICTION',
-      speedFactorLabel: '0.65x Drag',
+      speedFactorLabel: `${CONVEYOR_PHYSICS.HIGH_FRICTION_SPEED_MULT}x Drag`,
       dampenerDurationMs: 1650,
       inertiaLabel: 'Controlled Brake',
       frictionMultiplier: CONVEYOR_PHYSICS.HIGH_FRICTION_SPEED_MULT
@@ -204,7 +209,7 @@ export function getRoomPhysicsProfile(roomFrictionState) {
   }
   return {
     label: 'ZERO-FRICTION',
-    speedFactorLabel: '1.35x Boost',
+    speedFactorLabel: `${CONVEYOR_PHYSICS.ZERO_FRICTION_SPEED_MULT}x Boost`,
     dampenerDurationMs: 1400,
     inertiaLabel: 'Momentum Glide',
     frictionMultiplier: CONVEYOR_PHYSICS.ZERO_FRICTION_SPEED_MULT
