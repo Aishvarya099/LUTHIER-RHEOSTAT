@@ -368,3 +368,37 @@ test('11. Level 2 remains unaffected and completes cleanly', () => {
   assert.equal(lv2.isFinished, true);
   assert.equal(lv2.outcome, 'complete');
 });
+
+test('12. Invalid physics, step, and collision inputs are handled safely', () => {
+  assert.equal(
+    computeMotorSpeed(50, ROOM_FRICTION_STATES.ZERO_FRICTION, -2),
+    computeMotorSpeed(50, ROOM_FRICTION_STATES.ZERO_FRICTION, 1)
+  );
+  assert.equal(
+    stepConveyorSpeed(Number.NaN, 100, ROOM_FRICTION_STATES.ZERO_FRICTION, 0),
+    0
+  );
+  assert.doesNotThrow(() =>
+    stepConveyorObject(null, 100, ROOM_FRICTION_STATES.ZERO_FRICTION, 0.016)
+  );
+
+  const state = new WorkshopState(1);
+  const initialTime = state.timeRemainingSeconds;
+  state.step(-5000);
+  state.step(Number.NaN);
+  assert.equal(state.timeRemainingSeconds, initialTime);
+
+  state.setResistance(48);
+  assert.match(state.miraMessage, /Exact 48/);
+  state.recordGateDelivery('snap-1', 1.0);
+  const snapshot = state.getSnapshot();
+  assert.equal(snapshot.totalDeliveries, 1);
+  assert.equal(snapshot.timeBonus, 0);
+  assert.equal(snapshot.collisionFreeBonus, 0);
+
+  const colSys = new CollisionSystem();
+  const emptyRes = colSys.evaluate({ carriages: null, obstacles: [], railY: 504 });
+  assert.equal(emptyRes.objectHits.length, 0);
+  assert.equal(emptyRes.obstacleHits.length, 0);
+  assert.equal(emptyRes.hasWarning, false);
+});
