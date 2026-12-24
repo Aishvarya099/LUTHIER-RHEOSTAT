@@ -104,3 +104,35 @@ test('Desynced saved state with Level 1 cleared but highestUnlockedLevel=1 recon
     globalThis.window = prevWindow;
   }
 });
+
+test('Sanitizes invalid bestScores entries and validates score inputs', () => {
+  const prevWindow = globalThis.window;
+  const mockStorage = createMockLocalStorage({
+    g1605_luthier_rheostat_progress_v1: JSON.stringify({
+      highestUnlockedLevel: 2,
+      completedLevels: [1],
+      bestScores: { 1: 1200, 2: -50, bad: 900, 3: 'NaN' }
+    })
+  });
+  globalThis.window = { localStorage: mockStorage };
+
+  try {
+    const restored = new ProgressionState();
+    assert.equal(restored.getBestScore(1), 1200);
+    assert.equal(restored.getBestScore(2), 0);
+    assert.equal(restored.getBestScore(3), 0);
+    assert.equal(restored.getCompletedCount(), 1);
+
+    restored.recordLevelCompletion(2, Number.NaN);
+    assert.equal(restored.isLevelCompleted(2), true);
+    assert.equal(restored.getBestScore(2), 0);
+    assert.equal(restored.getCompletedCount(), 2);
+
+    restored.resetProgress();
+    assert.equal(restored.getCompletedCount(), 0);
+    assert.equal(restored.getBestScore(1), 0);
+    assert.equal(restored.isLevelUnlocked(2), false);
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
