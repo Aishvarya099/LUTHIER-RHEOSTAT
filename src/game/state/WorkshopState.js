@@ -2,7 +2,6 @@ import {
   GAME_EVENTS,
   LEVEL_DEFINITIONS,
   MIRA_EXPRESSIONS,
-  RHEOSTAT_LIMITS,
   ROOM_FRICTION_STATES,
   SIMULATION_RULES
 } from '../../config/constants.js';
@@ -63,6 +62,8 @@ export class WorkshopState {
     this.isFinished = false;
     this.outcome = null;
     this.failureReason = null;
+    this.timeBonus = 0;
+    this.collisionFreeBonus = 0;
 
     this.miraExpression = MIRA_EXPRESSIONS.EXPLAINING;
     this.miraMessage = `Welcome to ${this.levelCode}! Tune the rheostat to ${this.targetOhms} Ω (±${this.toleranceOhms} Ω) and calibrate ${this.targetDeliveries} soundboards cleanly.`;
@@ -111,12 +112,7 @@ export class WorkshopState {
     if (!Number.isFinite(numeric)) {
       return false;
     }
-    const clamped = Math.round(
-      Math.min(
-        RHEOSTAT_LIMITS.MAX_OHMS,
-        Math.max(RHEOSTAT_LIMITS.MIN_OHMS, numeric)
-      )
-    );
+    const clamped = Math.round(clampResistance(numeric));
     if (clamped === this.coilResistanceOhms) {
       return false;
     }
@@ -125,15 +121,15 @@ export class WorkshopState {
     this.coilResistanceOhms = clamped;
     this.recalculateTelemetry();
 
-    if (this.isCalibrated && !previousCalibrated) {
-      this.setMira(
-        MIRA_EXPRESSIONS.HAPPY,
-        `Resonance locked at ${this.coilResistanceOhms} Ω! Hold near ${this.targetOhms} Ω as soundboards cross the gate.`
-      );
-    } else if (this.isExactTarget) {
+    if (this.isExactTarget) {
       this.setMira(
         MIRA_EXPRESSIONS.HAPPY,
         `Exact ${this.targetOhms} Ω harmonic match! Maximum precision bonus active.`
+      );
+    } else if (this.isCalibrated && !previousCalibrated) {
+      this.setMira(
+        MIRA_EXPRESSIONS.HAPPY,
+        `Resonance locked at ${this.coilResistanceOhms} Ω! Hold near ${this.targetOhms} Ω as soundboards cross the gate.`
       );
     } else if (!this.isCalibrated) {
       const hint =
@@ -163,15 +159,16 @@ export class WorkshopState {
     this.recalculateTelemetry();
 
     const profile = getRoomPhysicsProfile(this.roomFrictionState);
+    const liftSeconds = (profile.dampenerDurationMs / 1000).toFixed(2);
     if (this.roomFrictionState === ROOM_FRICTION_STATES.HIGH_FRICTION) {
       this.setMira(
         MIRA_EXPRESSIONS.EXPLAINING,
-        `${profile.label}: Instant braking & 0.65x conveyor speed for tight obstacle timing.`
+        `${profile.label}: Instant braking & ${profile.speedFactorLabel} conveyor speed for tight obstacle timing.`
       );
     } else {
       this.setMira(
         MIRA_EXPRESSIONS.EXPLAINING,
-        `${profile.label}: Momentum glide, 1.35x speed boost & extended 1.4s Fret Lift!`
+        `${profile.label}: Momentum glide, ${profile.speedFactorLabel} speed & ${liftSeconds}s Fret Lift!`
       );
     }
 
@@ -194,7 +191,7 @@ export class WorkshopState {
   }
 
   step(deltaMs) {
-    if (this.isFinished) {
+    if (this.isFinished || !Number.isFinite(deltaMs) || deltaMs <= 0) {
       return;
     }
     const rawDeltaSeconds = deltaMs / 1000;
@@ -407,6 +404,7 @@ export class WorkshopState {
       integrity: this.integrity,
       score: this.score,
       calibratedDeliveries: this.calibratedDeliveries,
+      totalDeliveries: this.totalDeliveries,
       targetDeliveries: this.targetDeliveries,
       collisions: this.collisions,
       safeClearances: this.safeClearances,
