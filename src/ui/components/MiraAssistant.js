@@ -39,6 +39,8 @@ export class MiraAssistant {
     this.height = height;
     this.currentExpression = initialExpression ?? MIRA_EXPRESSIONS.EXPLAINING;
     this.isBlinking = false;
+    this.isDestroyed = false;
+    this.blinkResetEvent = null;
     this.elements = [];
 
     this.buildPanelFrame();
@@ -166,11 +168,11 @@ export class MiraAssistant {
 
     const controlsHint = this.scene.add.text(
       boxX - 122,
-      this.y + 100,
-      'KEYS: [←/→] or [A/D] Tune Ω • [SPACE] Fret Lift • [F] Room Mode',
+      this.y + 98,
+      'KEYS: [A/D] ±1Ω • [Q/E] ±5Ω • [SPACE] Lift • [F] Mode • [M] Mute',
       {
         fontFamily: 'Consolas, monospace',
-        fontSize: '11px',
+        fontSize: '10.5px',
         color: PALETTE_HEX.WARM_GOLD,
         wordWrap: { width: 264 }
       }
@@ -314,13 +316,14 @@ export class MiraAssistant {
       delay: 3200,
       loop: true,
       callback: () => {
-        if (this.currentExpression === MIRA_EXPRESSIONS.HAPPY) {
+        if (this.isDestroyed || this.currentExpression === MIRA_EXPRESSIONS.HAPPY) {
           return;
         }
         this.isBlinking = true;
         this.drawFace();
-        this.scene.time.delayedCall(120, () => {
-          if (!this.scene || !this.faceOverlayGfx) {
+        this.blinkResetEvent = this.scene.time.delayedCall(120, () => {
+          this.blinkResetEvent = null;
+          if (this.isDestroyed || !this.scene || !this.faceOverlayGfx) {
             return;
           }
           this.isBlinking = false;
@@ -331,15 +334,22 @@ export class MiraAssistant {
   }
 
   destroy() {
+    this.isDestroyed = true;
     if (this.unsubscribe) {
       this.unsubscribe();
       this.unsubscribe = null;
     }
     if (this.bobTween) {
       this.bobTween.stop();
+      this.bobTween = null;
     }
     if (this.blinkTimer) {
       this.blinkTimer.remove(false);
+      this.blinkTimer = null;
+    }
+    if (this.blinkResetEvent) {
+      this.blinkResetEvent.remove(false);
+      this.blinkResetEvent = null;
     }
     this.elements.forEach((el) => el.destroy());
     this.elements = [];
